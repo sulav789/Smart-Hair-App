@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Initial Administrator Setup — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <section class="auth-card">
+    <div class="auth-header">
+      <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="Logo">
+      <div>
+        <h1 class="page-title" style="font-size:1.18rem;">First-Run Admin Setup</h1>
+        <p class="page-subtitle">Create the local administrator account</p>
+      </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <form method="post" action="{{ url_for('auth.setup') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group" style="margin-bottom:0.9rem;">
+        <label class="form-label" for="username">Administrator Username</label>
+        <input class="form-control" id="username" name="username" type="text" value="{{ username }}" required minlength="3" maxlength="32" placeholder="e.g. campus_admin" autofocus>
+        <span class="form-help">3–32 characters (letters, numbers, _, ., -).</span>
+      </div>
+      <div class="form-group" style="margin-bottom:0.9rem;">
+        <label class="form-label" for="password">Password</label>
+        <input class="form-control" id="password" name="password" type="password" required minlength="8">
+        <span class="form-help">Minimum 8 characters. Stored using PBKDF2-SHA256 hashing.</span>
+      </div>
+      <div class="form-group" style="margin-bottom:1.15rem;">
+        <label class="form-label" for="confirm_password">Confirm Password</label>
+        <input class="form-control" id="confirm_password" name="confirm_password" type="password" required minlength="8">
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Create Administrator Account</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

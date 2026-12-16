@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Entry {{ entry.entry_code }} — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Entry Details: {{ entry.entry_code }}</h1>
+    <p class="page-subtitle">Anonymous inspection record captured on {{ entry.entry_date }} at {{ entry.entry_time }}.</p>
+  </div>
+  <div style="display:flex;gap:0.5rem;">
+    <a class="btn" href="{{ url_for('entries.history') }}">Back to History</a>
+    <button
+      type="button"
+      class="btn btn-outline-danger"
+      data-delete-url="{{ url_for('entries.remove', entry_id=entry.id) }}"
+      data-entry-code="{{ entry.entry_code }}"
+    >Delete Entry</button>
+  </div>
+</div>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Captured Photograph</h2>
+      <span class="badge {% if entry.result == 'WITHIN_LIMIT' %}badge-within{% elif entry.result == 'ABOVE_LIMIT' %}badge-above{% else %}badge-uncertain{% endif %}">
+        {{ entry.result_label }}
+      </span>
+    </div>
+    <div class="card-body">
+      {% if entry.image_exists %}
+        <img
+          src="{{ url_for('entries.serve_capture', entry_id=entry.id) }}"
+          alt="Captured image for {{ entry.entry_code }}"
+          style="width:100%;border-radius:8px;border:1px solid var(--border);display:block;"
+          onerror="this.src='/static/images/missing-capture.svg'"
+        >
+      {% else %}
+        <img
+          src="{{ url_for('static', filename='images/missing-capture.svg') }}"
+          alt="Photograph missing"
+          style="width:100%;border-radius:8px;border:1px solid var(--border);display:block;"
+        >
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Inspection Metadata</h2>
+    </div>
+    <div class="card-body">
+      <div class="meta-list" style="grid-template-columns:1fr;gap:0.9rem;">
+        <div>
+          <div class="meta-label">Entry ID</div>
+          <div class="meta-value">{{ entry.entry_code }}</div>
+        </div>
+        <div>
+          <div class="meta-label">Local Date &amp; Time</div>
+          <div class="meta-value">{{ entry.entry_date }} &nbsp; {{ entry.entry_time }}</div>
+        </div>
+        <div>
+          <div class="meta-label">Classification Outcome</div>
+          <div class="meta-value">{{ entry.result_label }} ({{ entry.result }})</div>
+        </div>
+        <div>
+          <div class="meta-label">Normalized Hair Ratio (Relative 2D Estimate)</div>
+          <div class="meta-value">
+            {% if entry.hair_ratio is not none %}{{ "%.3f"|format(entry.hair_ratio) }}x face height{% else %}Not available (Uncertain){% endif %}
+          </div>
+        </div>
+        <div>
+          <div class="meta-label">Detection Confidence</div>
+          <div class="meta-value">{{ (entry.confidence * 100)|round|int }}% ({{ "%.3f"|format(entry.confidence) }})</div>
+        </div>
+        <div>
+          <div class="meta-label">Detection Status Code</div>
+          <div class="meta-value">{{ entry.detection_status }}</div>
+        </div>
+        <div>
+          <div class="meta-label">Camera Identifier</div>
+          <div class="meta-value">{{ entry.camera_id }}</div>
+        </div>
+        <div>
+          <div class="meta-label">Notes</div>
+          <div class="meta-value" style="font-weight:400;color:var(--text-secondary);">{{ entry.notes or "—" }}</div>
+        </div>
+        <div>
+          <div class="meta-label">Storage Path (Relative)</div>
+          <div class="meta-value" style="font-weight:400;font-size:0.84rem;color:var(--text-muted);">{{ entry.image_path or "No image saved" }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<dialog id="delete-confirm-dialog" class="confirm-dialog" aria-labelledby="delete-dialog-title">
+  <form id="delete-confirm-form" method="post" action="">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="dialog-body">
+      <h3 id="delete-dialog-title" style="margin:0 0 0.5rem;">Confirm Record Deletion</h3>
+      <p id="delete-confirm-message" style="margin:0;color:var(--text-secondary);font-size:0.92rem;">
+        Are you sure you want to delete this record?
+      </p>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="delete-cancel-btn" class="btn btn-sm">Cancel</button>
+      <button type="submit" class="btn btn-sm btn-danger">Delete Permanently</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/history.js') }}"></script>
+{% endblock %}

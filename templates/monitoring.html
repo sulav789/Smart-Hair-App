@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Live Monitoring — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Live Entrance Monitoring</h1>
+    <p class="page-subtitle">Operate the webcam, inspect CV debug boundaries, and watch live detections.</p>
+  </div>
+  <div style="display:flex;gap:0.5rem;">
+    <a class="btn" href="{{ url_for('settings.index') }}">Adjust Threshold &amp; Cooldown</a>
+    <a class="btn" href="{{ url_for('entries.history') }}">Entry History</a>
+  </div>
+</div>
+
+<div class="privacy-banner" role="note">
+  <div>
+    <strong>Camera Monitoring Active Notice:</strong> Display clear signage at the monitored entrance.
+    The system captures anonymous entry photographs only and does not perform facial recognition.
+  </div>
+  <span class="badge badge-info">Cooldown: {{ settings.cooldown_seconds }}s</span>
+</div>
+
+<section class="grid-2" id="camera-workspace">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Webcam Stream</h2>
+      <div style="display:flex;gap:0.45rem;align-items:center;">
+        <span id="cooldown-badge" class="badge badge-neutral">Standby</span>
+        <span id="camera-status-badge" class="badge badge-neutral">
+          {% if camera_status.running %}Connected ({{ camera_status.camera_id }}){% else %}Stopped{% endif %}
+        </span>
+      </div>
+    </div>
+    <div class="card-body">
+      <div id="camera-error-alert" class="alert alert-danger" style="display:none;margin-bottom:0.8rem;"></div>
+
+      <div class="video-frame-wrap" style="aspect-ratio:4/3;">
+        <img id="live-video-feed" src="{{ url_for('dashboard.video_feed') }}" alt="Live webcam feed">
+      </div>
+
+      <div class="controls-bar">
+        <button type="button" id="btn-start-camera" class="btn btn-primary" {% if camera_status.running %}disabled{% endif %}>
+          Start Camera
+        </button>
+        <button type="button" id="btn-check-capture" class="btn btn-success" {% if not camera_status.running %}disabled{% endif %}>
+          Check
+        </button>
+        <button type="button" id="btn-stop-camera" class="btn btn-danger" {% if not camera_status.running %}disabled{% endif %}>
+          Stop Camera
+        </button>
+
+        <select id="camera-index-select" class="form-select" style="width:auto;min-width:140px;" aria-label="Select webcam device">
+          {% for idx in range(0, 5) %}
+            <option value="{{ idx }}" {% if settings.camera_index == idx %}selected{% endif %}>Camera {{ idx }}</option>
+          {% endfor %}
+        </select>
+
+        <button type="button" id="btn-scan-cameras" class="btn btn-sm">Detect Cameras</button>
+
+        <label class="check-row" style="margin-left:auto;">
+          <input type="checkbox" id="toggle-debug-mode" {% if settings.debug_mode %}checked{% endif %}>
+          <span>Show Debug Boundaries</span>
+        </label>
+      </div>
+
+      <div class="status-box">
+        <div><strong>Status:</strong> <span id="detection-status-text">{{ camera_status.detection_status }}</span></div>
+        <div class="form-help">
+          Blue box = Haar face region. Shaded mask &amp; contour = estimated hair boundary.
+          Orange line = configured {{ "%.2f"|format(settings.hair_threshold) }}x threshold limit.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:1.25rem;">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Latest Detection Event</h2>
+        <span id="latest-entry-result" class="badge badge-neutral">
+          {% if recent_entries %}{{ recent_entries[0].result_label }}{% else %}Waiting{% endif %}
+        </span>
+      </div>
+      <div class="card-body latest-capture-box">
+        {% set latest = recent_entries[0] if recent_entries else None %}
+        <img
+          id="latest-capture-img"
+          class="capture-preview"
+          src="{% if latest and latest.image_exists %}{{ url_for('entries.serve_capture', entry_id=latest.id) }}{% else %}{{ url_for('static', filename='images/missing-capture.svg') }}{% endif %}"
+          alt="Latest capture"
+          style="{% if not latest %}display:none;{% endif %}"
+          onerror="this.src='/static/images/missing-capture.svg'"
+        >
+        <div id="latest-capture-empty" class="status-box" style="{% if latest %}display:none;{% endif %}text-align:center;">
+          Waiting for first capture.
+        </div>
+
+        <div class="meta-list">
+          <div>
+            <div class="meta-label">Entry ID</div>
+            <div class="meta-value" id="latest-entry-code">{{ latest.entry_code if latest else "—" }}</div>
+          </div>
+          <div>
+            <div class="meta-label">Timestamp</div>
+            <div class="meta-value" id="latest-entry-time">
+              {% if latest %}{{ latest.entry_date }} {{ latest.entry_time }}{% else %}—{% endif %}
+            </div>
+          </div>
+          <div>
+            <div class="meta-label">Hair Ratio</div>
+            <div class="meta-value" id="latest-entry-ratio">
+              {% if latest and latest.hair_ratio is not none %}{{ "%.2f"|format(latest.hair_ratio) }}{% else %}N/A{% endif %}
+            </div>
+          </div>
+          <div>
+            <div class="meta-label">Confidence</div>
+            <div class="meta-value" id="latest-entry-confidence">
+              {% if latest %}{{ (latest.confidence * 100)|round|int }}%{% else %}—{% endif %}
+            </div>
+          </div>
+        </div>
+
+        <a
+          id="latest-entry-link"
+          class="btn btn-sm"
+          href="{% if latest %}{{ url_for('entries.detail', entry_id=latest.id) }}{% else %}#{% endif %}"
+          style="{% if not latest %}display:none;{% endif %}"
+        >Inspect Entry Details</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Today's Live Counts</h2>
+      </div>
+      <div class="card-body">
+        <div class="meta-list">
+          <div>
+            <div class="meta-label">Total Today</div>
+            <div class="meta-value" id="stat-total">{{ stats.total }}</div>
+          </div>
+          <div>
+            <div class="meta-label">Within Limit</div>
+            <div class="meta-value" style="color:var(--green-text);" id="stat-within">{{ stats.within_limit }}</div>
+          </div>
+          <div>
+            <div class="meta-label">Above Limit</div>
+            <div class="meta-value" style="color:var(--red-text);" id="stat-above">{{ stats.above_limit }}</div>
+          </div>
+          <div>
+            <div class="meta-label">Uncertain</div>
+            <div class="meta-value" style="color:var(--amber-text);" id="stat-uncertain">{{ stats.uncertain }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

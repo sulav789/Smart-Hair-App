@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Settings — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Detection &amp; Camera Settings</h1>
+    <p class="page-subtitle">Configure relative hair-extent threshold, cooldown duration, camera device, and CV options.</p>
+  </div>
+</div>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">System Configuration</h2>
+    </div>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('settings.index') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="hair_threshold">Hair Ratio Threshold</label>
+            <input class="form-control" id="hair_threshold" name="hair_threshold" type="number" step="0.05" min="1.05" max="3.00" value="{{ '%.2f'|format(settings.hair_threshold) }}" required>
+            <span class="form-help">Range: 1.05 to 3.00 (default 1.45). Ratios above this trigger "Above Limit".</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="cooldown_seconds">Detection Cooldown (Seconds)</label>
+            <input class="form-control" id="cooldown_seconds" name="cooldown_seconds" type="number" min="3" max="120" value="{{ settings.cooldown_seconds }}" required>
+            <span class="form-help">Recommended: 10–15 seconds to avoid duplicate records for one person.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="camera_index">Default Camera Device Index</label>
+            <input class="form-control" id="camera_index" name="camera_index" type="number" min="0" max="10" value="{{ settings.camera_index }}" required>
+            <span class="form-help">0 is usually the built-in laptop webcam; 1+ for external USB cameras.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="min_face_size">Minimum Face Size (Pixels)</label>
+            <input class="form-control" id="min_face_size" name="min_face_size" type="number" min="40" max="240" value="{{ settings.min_face_size }}" required>
+            <span class="form-help">Ignores distant background faces smaller than this pixel box.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="detection_sensitivity">Haar Scale Factor</label>
+            <input class="form-control" id="detection_sensitivity" name="detection_sensitivity" type="number" step="0.05" min="1.05" max="1.40" value="{{ '%.2f'|format(settings.detection_sensitivity) }}" required>
+            <span class="form-help">Lower (1.10) scans finer scales; higher (1.25) is faster.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="uncertain_retry_count">Uncertain Auto-Retries</label>
+            <input class="form-control" id="uncertain_retry_count" name="uncertain_retry_count" type="number" min="0" max="5" value="{{ settings.uncertain_retry_count }}" required>
+            <span class="form-help">Extra frame attempts before recording an entry as Uncertain.</span>
+          </div>
+
+          <div class="form-group full">
+            <label class="check-row">
+              <input type="checkbox" name="lighting_compensation" {% if settings.lighting_compensation %}checked{% endif %}>
+              <span>Enable CLAHE lighting compensation (helps under uneven entrance shadows)</span>
+            </label>
+          </div>
+
+          <div class="form-group full">
+            <label class="check-row">
+              <input type="checkbox" name="debug_mode" {% if settings.debug_mode %}checked{% endif %}>
+              <span>Enable CV Debug Overlay on live preview (face box, hair mask, threshold line)</span>
+            </label>
+          </div>
+        </div>
+
+        <div style="margin-top:1.25rem;display:flex;gap:0.6rem;">
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+          <a class="btn" href="{{ url_for('dashboard.monitoring') }}">Test on Live Monitor</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Understanding the Hair Threshold &amp; Limitations</h2>
+    </div>
+    <div class="card-body" style="font-size:0.9rem;color:var(--text-secondary);">
+      <p style="margin-top:0;">
+        <strong>What the ratio measures:</strong> The system computes a <em>relative 2D image ratio</em>:
+        <code>visible_hair_vertical_span / detected_face_height</code>. It does <strong>not</strong> measure physical hair length in inches or centimeters, because a single monocular webcam lacks depth/scale calibration.
+      </p>
+      <p>
+        <strong>How the threshold affects classification:</strong>
+      </p>
+      <ul style="padding-left:1.2rem;margin-top:0.3rem;">
+        <li><strong>Lower threshold (e.g., 1.25–1.35):</strong> Stricter; flags hair extending slightly below ear/jaw height as <em>Above Limit</em>.</li>
+        <li><strong>Default threshold (1.45):</strong> Typically permits short-to-chin-level hair while flagging hair extending noticeably below the jawline/collar.</li>
+        <li><strong>Higher threshold (e.g., 1.65–1.90):</strong> More permissive; flags only shoulder-length or longer visible hair regions.</li>
+      </ul>
+      <p>
+        <strong>Honest CV Limitations:</strong>
+      </p>
+      <ul style="padding-left:1.2rem;margin-bottom:0;">
+        <li>Dark walls, heavy backlighting, hats/hoods, or hair tied behind the head can reduce boundary contrast.</li>
+        <li>When face framing, lighting, or hair-to-background contrast is insufficient, the system intentionally classifies the detection as <strong>Uncertain</strong> rather than guessing.</li>
+        <li>Always calibrate the threshold at the physical entrance lighting and camera height before policy enforcement.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+{% endblock %}

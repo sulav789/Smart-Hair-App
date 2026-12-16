@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Entry History — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Entry History</h1>
+    <p class="page-subtitle">Search, filter, inspect, and manage recorded anonymous entrance captures.</p>
+  </div>
+  <div>
+    <a class="btn" href="{{ url_for('reports.index') }}">Open Reports &amp; Exports</a>
+  </div>
+</div>
+
+{% if db_error %}
+  <div class="alert alert-danger" style="margin-bottom:1rem;">Database error: {{ db_error }}</div>
+{% endif %}
+
+<section class="card" style="margin-bottom:1.25rem;">
+  <div class="card-body">
+    <form method="get" action="{{ url_for('entries.history') }}" class="filter-bar" style="margin-bottom:0;">
+      <div class="form-group" style="flex:1;min-width:190px;">
+        <label class="form-label" for="q">Entry ID</label>
+        <input class="form-control" id="q" name="q" type="text" value="{{ filters.q }}" placeholder="Search e.g. ENT-2026...">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="date_from">From Date</label>
+        <input class="form-control" id="date_from" name="date_from" type="date" value="{{ filters.date_from }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="date_to">To Date</label>
+        <input class="form-control" id="date_to" name="date_to" type="date" value="{{ filters.date_to }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="result">Result</label>
+        <select class="form-select" id="result" name="result">
+          <option value="">All Results</option>
+          <option value="WITHIN_LIMIT" {% if filters.result == 'WITHIN_LIMIT' %}selected{% endif %}>Within Limit</option>
+          <option value="ABOVE_LIMIT" {% if filters.result == 'ABOVE_LIMIT' %}selected{% endif %}>Above Limit</option>
+          <option value="UNCERTAIN" {% if filters.result == 'UNCERTAIN' %}selected{% endif %}>Uncertain</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:0.5rem;">
+        <button type="submit" class="btn btn-primary">Filter</button>
+        <a class="btn" href="{{ url_for('entries.history') }}">Reset</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">Recorded Entries ({{ listing.total }})</h2>
+    <span class="badge badge-neutral">Sorted Newest First</span>
+  </div>
+
+  <div class="bulk-actions-bar">
+    <div class="bulk-actions-group">
+      <span id="selected-count-badge" class="badge badge-info">0 selected</span>
+      <span class="form-help">Select records on this page to delete or export in bulk.</span>
+    </div>
+    <div class="bulk-actions-group">
+      <button type="button" id="btn-bulk-excel" class="btn btn-sm" disabled>Export Selected (Excel)</button>
+      <button type="button" id="btn-bulk-pdf" class="btn btn-sm" disabled>Export Selected (PDF)</button>
+      <button
+        type="button"
+        id="btn-bulk-delete"
+        class="btn btn-sm btn-outline-danger"
+        data-bulk-delete-url="{{ url_for('entries.bulk_delete') }}"
+        disabled
+      >Delete Selected</button>
+    </div>
+  </div>
+
+  <form id="bulk-export-form" method="post" action="{{ url_for('entries.bulk_export') }}" style="display:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" id="bulk-export-format" name="export_format" value="excel">
+    <div id="bulk-export-ids"></div>
+  </form>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th style="width:38px;">
+            <input type="checkbox" id="select-all-entries" class="table-checkbox" aria-label="Select all records on this page">
+          </th>
+          <th>Entry ID</th>
+          <th>Date</th>
+          <th>Time</th>
+          <th>Photograph</th>
+          <th>Result</th>
+          <th>Hair Ratio</th>
+          <th>Confidence</th>
+          <th>Camera</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if listing['items'] %}
+          {% for entry in listing['items'] %}
+            <tr>
+              <td>
+                <input
+                  type="checkbox"
+                  class="table-checkbox entry-select-checkbox"
+                  value="{{ entry.id }}"
+                  aria-label="Select {{ entry.entry_code }}"
+                >
+              </td>
+              <td><strong>{{ entry.entry_code }}</strong></td>
+              <td>{{ entry.entry_date }}</td>
+              <td>{{ entry.entry_time }}</td>
+              <td>
+                {% if entry.image_exists %}
+                  <img class="thumb-img" src="{{ url_for('entries.serve_capture', entry_id=entry.id) }}" alt="Capture {{ entry.entry_code }}" onerror="this.src='/static/images/missing-capture.svg'">
+                {% else %}
+                  <img class="thumb-img" src="{{ url_for('static', filename='images/missing-capture.svg') }}" alt="Missing capture">
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge {% if entry.result == 'WITHIN_LIMIT' %}badge-within{% elif entry.result == 'ABOVE_LIMIT' %}badge-above{% else %}badge-uncertain{% endif %}">
+                  {{ entry.result_label }}
+                </span>
+              </td>
+              <td>{% if entry.hair_ratio is not none %}{{ "%.3f"|format(entry.hair_ratio) }}{% else %}N/A{% endif %}</td>
+              <td>{{ (entry.confidence * 100)|round|int }}%</td>
+              <td>{{ entry.camera_id }}</td>
+              <td>
+                <div style="display:flex;gap:0.4rem;">
+                  <a class="btn btn-sm" href="{{ url_for('entries.detail', entry_id=entry.id) }}">View</a>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-danger"
+                    data-delete-url="{{ url_for('entries.remove', entry_id=entry.id) }}"
+                    data-entry-code="{{ entry.entry_code }}"
+                  >Delete</button>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="10" style="text-align:center;color:var(--text-muted);padding:1.8rem;">
+              No entry records match your current search or filter criteria.
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <div>Page {{ listing.page }} of {{ listing.total_pages }} ({{ listing.total }} total record(s))</div>
+    <div class="page-buttons">
+      {% if listing.page > 1 %}
+        <a class="btn btn-sm" href="{{ url_for('entries.history', q=filters.q, date_from=filters.date_from, date_to=filters.date_to, result=filters.result, page=listing.page - 1) }}">Previous</a>
+      {% endif %}
+      {% if listing.page < listing.total_pages %}
+        <a class="btn btn-sm" href="{{ url_for('entries.history', q=filters.q, date_from=filters.date_from, date_to=filters.date_to, result=filters.result, page=listing.page + 1) }}">Next</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<dialog id="delete-confirm-dialog" class="confirm-dialog" aria-labelledby="delete-dialog-title">
+  <form id="delete-confirm-form" method="post" action="">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div id="delete-bulk-ids"></div>
+    <div class="dialog-body">
+      <h3 id="delete-dialog-title" style="margin:0 0 0.5rem;">Confirm Record Deletion</h3>
+      <p id="delete-confirm-message" style="margin:0;color:var(--text-secondary);font-size:0.92rem;">
+        Are you sure you want to delete this record?
+      </p>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="delete-cancel-btn" class="btn btn-sm">Cancel</button>
+      <button type="submit" class="btn btn-sm btn-danger">Delete Permanently</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/history.js') }}"></script>
+{% endblock %}

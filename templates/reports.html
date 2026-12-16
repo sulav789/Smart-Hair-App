@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Reports — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Reports &amp; Exports</h1>
+    <p class="page-subtitle">Generate daily statistics and export real database records to Excel (.xlsx) or PDF.</p>
+  </div>
+  <div style="display:flex;gap:0.6rem;">
+    <a class="btn btn-primary" href="{{ url_for('reports.export_excel', date_from=filters.date_from, date_to=filters.date_to) }}">Export to Excel (.xlsx)</a>
+    <a class="btn" href="{{ url_for('reports.export_pdf', date_from=filters.date_from, date_to=filters.date_to) }}">Export to PDF</a>
+  </div>
+</div>
+
+{% if db_error %}
+  <div class="alert alert-danger" style="margin-bottom:1rem;">Database error: {{ db_error }}</div>
+{% endif %}
+
+<section class="card" style="margin-bottom:1.25rem;">
+  <div class="card-body">
+    <form method="get" action="{{ url_for('reports.index') }}" class="filter-bar" style="margin-bottom:0;">
+      <div class="form-group">
+        <label class="form-label" for="date_from">From Date</label>
+        <input class="form-control" id="date_from" name="date_from" type="date" value="{{ filters.date_from }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="date_to">To Date</label>
+        <input class="form-control" id="date_to" name="date_to" type="date" value="{{ filters.date_to }}">
+      </div>
+      <div style="display:flex;gap:0.5rem;">
+        <button type="submit" class="btn btn-primary">Apply Date Range</button>
+        <a class="btn" href="{{ url_for('reports.index') }}">Show All Dates</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Detections</div>
+    <div class="kpi-value">{{ report_data.totals.total }}</div>
+  </div>
+  <div class="kpi-card within">
+    <div class="kpi-label">Within Limit</div>
+    <div class="kpi-value">{{ report_data.totals.within_limit }}</div>
+  </div>
+  <div class="kpi-card above">
+    <div class="kpi-label">Above Limit</div>
+    <div class="kpi-value">{{ report_data.totals.above_limit }}</div>
+  </div>
+  <div class="kpi-card uncertain">
+    <div class="kpi-label">Uncertain</div>
+    <div class="kpi-value">{{ report_data.totals.uncertain }}</div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">Daily Entry Breakdown</h2>
+    <span class="badge badge-neutral">{{ report_data.daily|length }} Day(s)</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Total Detections</th>
+          <th>Within Limit</th>
+          <th>Above Limit</th>
+          <th>Uncertain</th>
+          <th>Average Hair Ratio</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if report_data.daily %}
+          {% for day in report_data.daily %}
+            <tr>
+              <td><strong>{{ day.entry_date }}</strong></td>
+              <td>{{ day.total }}</td>
+              <td><span class="badge badge-within">{{ day.within_limit }}</span></td>
+              <td><span class="badge badge-above">{{ day.above_limit }}</span></td>
+              <td><span class="badge badge-uncertain">{{ day.uncertain }}</span></td>
+              <td>{% if day.avg_hair_ratio is not none %}{{ "%.3f"|format(day.avg_hair_ratio) }}{% else %}N/A{% endif %}</td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="6" style="text-align:center;color:var(--text-muted);padding:1.6rem;">
+              No entries found in the selected date range.
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
